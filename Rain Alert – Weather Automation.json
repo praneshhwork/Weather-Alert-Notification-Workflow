@@ -1,0 +1,192 @@
+{
+  "name": "Rain Alert – Weather Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://api.weatherapi.com/v1/forecast.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "8512f435de0c463db0982529263011"
+            },
+            {
+              "name": "q",
+              "value": "chennai"
+            },
+            {
+              "name": "days",
+              "value": "2"
+            },
+            {
+              "name": "alerts",
+              "value": "no"
+            },
+            {
+              "name": "aqi",
+              "value": "no"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "e163019e-ad6e-42ed-bc2c-058d3b2701a4",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "33b0e314-c24f-4269-811e-26f307ccdd2f",
+              "leftValue": "={{ $json.rainExpected }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        656,
+        0
+      ],
+      "id": "7de8d1b0-f926-447c-8111-9315073d3447",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json;\n\nif (!response.forecast?.forecastday) {\n  throw new Error(\"Weather forecast data is missing\");\n}\n\nconst now = Math.floor(Date.now() / 1000);\nconst next24Hours = now + 24 * 60 * 60;\n\n// Get hourly forecast for the next 24 hours\nconst hours = response.forecast.forecastday\n  .flatMap(day => day.hour || [])\n  .filter(hour =>\n    hour.time_epoch > now &&\n    hour.time_epoch <= next24Hours\n  );\n\n// Identify rain conditions\nconst rainKeywords = [\n  \"rain\",\n  \"drizzle\",\n  \"thunderstorm\",\n  \"shower\"\n];\n\nconst rainyHours = hours.filter(hour => {\n  const condition = hour.condition.text.toLowerCase();\n\n  return (\n    hour.will_it_rain === 1 ||\n    hour.chance_of_rain >= 50 ||\n    rainKeywords.some(word => condition.includes(word))\n  );\n});\n\n// Build output\nconst rainExpected = rainyHours.length > 0;\n\nconst details = rainyHours.map(hour => ({\n  time: hour.time,\n  condition: hour.condition.text,\n  temperature: hour.temp_c,\n  chanceOfRain: hour.chance_of_rain,\n  humidity: hour.humidity,\n  windSpeed: hour.wind_kph,\n  uv: hour.uv\n}));\n\nreturn [{\n  json: {\n    city: response.location.name,\n    country: response.location.country,\n    rainExpected,\n    rainHours: rainyHours.length,\n    details,\n    checkedAt: new Date().toISOString()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c9cc4d79-aafb-493b-8df4-897242dae479",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "praneshhwork@gmail.com",
+        "subject": "RAIN ALERT!!",
+        "message": "=\n<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n</head>\n\n<body style=\"margin:0; padding:20px; background:#f1f5f9; font-family:Arial,sans-serif;\">\n\n  <div style=\"max-width:600px; margin:auto; background:#ffffff; border-radius:12px; overflow:hidden;\">\n\n    <div style=\"background:#2563eb; padding:25px; text-align:center; color:white;\">\n      <h1 style=\"margin:0; font-size:26px;\">🌧️ Rain Alert!</h1>\n      <p style=\"margin:10px 0 0;\">Weather Forecast Notification</p>\n    </div>\n\n    <div style=\"padding:25px;\">\n\n      <h2 style=\"color:#1e293b;\">\n        Hello! Rain is expected ☔\n      </h2>\n\n      <p style=\"color:#475569; line-height:1.6;\">\n        Our weather monitoring system has detected\n        a chance of rain in your location within\n        the next 24 hours.\n      </p>\n\n      <div style=\"background:#eff6ff; padding:18px; border-radius:10px; margin:20px 0;\">\n\n        <h3 style=\"color:#1d4ed8; margin-top:0;\">\n          📍 Location: {{ $json.city }}, {{ $json.country }}\n        </h3>\n\n        <p><strong>🌦️ Condition:</strong> {{ $json.details[0].condition }}</p>\n\n        <p><strong>🌡️ Temperature:</strong> {{ $json.details[0].temperature }}°C</p>\n\n        <p><strong>🌧️ Rain Probability:</strong> {{ $json.details[0].chanceOfRain }}%</p>\n\n        <p><strong>💧 Humidity:</strong> {{ $json.details[0].humidity }}%</p>\n\n        <p><strong>💨 Wind Speed:</strong> {{ $json.details[0].windSpeed }} km/h</p>\n\n        <p><strong>☀️ UV Index:</strong> {{ $json.details[0].uv }}</p>\n\n      </div>\n\n      <h3 style=\"color:#1e293b;\">⏰ Expected Rain Times</h3>\n\n      {{ $json.details.map(d => `\n        <div style=\"background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:10px;\">\n          <strong>${d.time}</strong><br>\n          ${d.condition}<br>\n          Temperature: ${d.temperature}°C<br>\n          Rain Chance: ${d.chanceOfRain}%\n        </div>\n      `).join(\"\") }}\n\n      <div style=\"background:#fff7ed; padding:15px; border-left:4px solid #f97316; margin-top:20px;\">\n\n        <strong style=\"color:#c2410c;\">⚠️ Weather Advisory</strong>\n\n        <p style=\"color:#7c2d12; margin-bottom:0;\">\n          Carry an umbrella and plan your outdoor activities accordingly.\n        </p>\n\n      </div>\n\n      <p style=\"color:#64748b; font-size:13px; margin-top:25px;\">\n        This alert was automatically generated by your\n        n8n Rain Alert Automation workflow.\n      </p>\n\n    </div>\n\n    <div style=\"background:#f1f5f9; padding:15px; text-align:center; color:#64748b; font-size:12px;\">\n      Automated Weather Monitoring System<br>\n      Powered by n8n + WeatherAPI\n    </div>\n\n  </div>\n\n</body>\n</html>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        -16
+      ],
+      "id": "7661c77f-0d64-4dd5-968b-cc7050e77748",
+      "name": "Send a message",
+      "webhookId": "56eef351-05d0-469f-ade7-4113e9556644",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2NNXWbI2rSm5cvIn",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b8fd59ea-3d7d-446e-ba8b-15cd91deeee3",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "50e95a1d-be77-4063-84b8-bbbdcfdefd48",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e605f19d96f2b29841820c358776327485a317a6b047d3223ac32ef37f11ea7d"
+  },
+  "nodeGroups": [],
+  "id": "iOM9h5sFWz5YX0aK",
+  "tags": []
+}
